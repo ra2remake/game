@@ -4,7 +4,7 @@
 
 - `mods/editions.ts` 汇总四个版本描述符。`apps/mods.ts` 将版本顺序、保留层和默认开关传入核心的管理器。`apps/maps.ts` 注册地图来源。
 - `node.ts` 仅在 Node 侧读取规范化规则和地图，验证规则分层、地图摘要。`RTS_MODS` 可指向另一个包含各插件子目录的路径。此入口不读取 `assets`。
-- `apps/local-match.ts` 注入控制器。`cli.ts` 比较连续推进、存档恢复和按输入回放的最终哈希。
+- `apps/local-match.ts` 按已加载的 MOD 解析 Node 控制器。`apps/controllers.ts` 与网页共享策略筛选和分派。`cli.ts` 比较连续推进、存档恢复和按输入回放的最终哈希。
 
 从工作区根运行 `npm run simulate -- yr bldfeud 1200 --write` 或 `npm run simulate -- ra2 xmp08t2 1200`。可选的第四个参数指定一个输出目录，`--write` 使用工作区 `.local`。每次新建独立对局子目录。
 
@@ -25,7 +25,7 @@ g.close()
 
 ## 构建与迁移
 
-包名 `@ra2remake/game`。声明的运行和类型依赖包括 `@ra2remake/engine`、`@ra2remake/mechanics`、`@ra2remake/ra2`、`@ra2remake/yr-mechanics`、`@ra2remake/yr`、`@ra2remake/bots`。使用 Node.js 22.15 以上版本和 npm。多库工作区先在根目录执行 `npm ci` 和 `npm run build`。单独迁移时保留源码层级，将内部依赖按包名放入目标 npm workspace，先构建依赖，再在本库运行 `npm run build`。`dist` 提供 ESM，导入路径使用 `.js`。
+包名 `@ra2remake/game`。声明的运行和类型依赖包括 `@ra2remake/engine`、`@ra2remake/mechanics`、`@ra2remake/ra2`、`@ra2remake/yr-mechanics`、`@ra2remake/yr`。可选包 `@ra2remake/bots` 提供四种控制器。使用 Node.js 22.15 以上版本和 npm。多库工作区先在根目录执行 `npm ci` 和 `npm run build`。单独迁移时保留源码层级，将内部依赖按包名放入目标 npm workspace，先构建依赖，再在本库运行 `npm run build`。`dist` 提供 ESM，导入路径使用 `.js`。
 
 本库有独立的 Git 历史，默认禁止 npm 发布。迁移时核对依赖版本和本地资源，发布前检查授权及 `npm pack --dry-run` 清单。
 

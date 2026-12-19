@@ -5,6 +5,7 @@ import {
   type Catalog,
   type Plan,
 } from '@ra2remake/engine/apps/mods.js'
+import { sources } from './maps.js'
 import { editions, extended, roster, expansion } from '../mods/editions.js'
 export * from '@ra2remake/engine/apps/mods.js'
 export const isEdition = (id: string) => editions.some((p) => p.id === id)
@@ -16,7 +17,7 @@ export function catalog(extra: readonly Pack[]) {
     finalLayers: ['ww:mode', 'ww:oil', 'ww:scenario'],
     defaults: [
       ...editions,
-      ...extra.filter((p) => p.id === 'ww:official-maps' || p.id === 'ww:community-maps'),
+      ...extra.filter((p) => p.id === 'lab:bots' || sources.some((s) => s.optional && s.owner === p.id)),
     ].map((p) => p.id),
   })
 }

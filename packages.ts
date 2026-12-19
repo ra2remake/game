@@ -1,3 +1,5 @@
+import { sources } from './apps/maps.js'
+import type { Pack } from '@ra2remake/engine/packages/content/index.js'
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { join, resolve, sep } from 'node:path'
@@ -8,6 +10,7 @@ export type Candidate = {
   local: boolean
   name: string
   mod?: unknown
+  bots?: unknown
   main?: string
   exports?: Record<string, string> | string
   dependencies: string[]
@@ -40,6 +43,7 @@ export function scanPackages(root: string) {
         dir: realpathSync(dir),
         local,
         mod: pkg.ra2remake?.mod,
+        bots: pkg.ra2remake?.bots,
         main: pkg.main,
         exports: pkg.exports,
         dependencies: [
@@ -109,8 +113,13 @@ export function registerPackages(packages = installed) {
   })
 }
 export function mapPacks() {
-  return ['official-maps', 'community-maps'].flatMap((id) => {
-    const value = installed.get(scope + id)?.mod
-    return value ? [value as import('@ra2remake/engine/packages/content/index.js').Pack] : []
+  return sources.flatMap(({ folder, optional }) => {
+    const value = optional && installed.get(scope + folder)?.mod
+    return value ? [value as Pack] : []
   })
+}
+
+export function builtinPacks() {
+  const bots = installed.get(scope + 'bots')?.mod
+  return bots ? [...mapPacks(), bots as Pack] : mapPacks()
 }

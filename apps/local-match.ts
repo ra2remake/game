@@ -1,8 +1,13 @@
+import { createRequire } from 'node:module'
 import { localMatch as host, type Options } from '@ra2remake/engine/apps/local-match.js'
-import { controllers } from '@ra2remake/bots/index.js'
 import type { Pack } from '@ra2remake/engine/packages/content/index.js'
+import { matchBots, controllers } from './controllers.js'
+import { builtinPacks, installed, packageFile, scope } from '../packages.js'
+import { botTypes, manifest } from '../node.js'
+import { mechanics } from '../mods/editions.js'
 export * from '@ra2remake/engine/apps/local-match.js'
-export { defaultStrategy, isStrategy } from '@ra2remake/bots/index.js'
+
+const load = createRequire(import.meta.url)
 export function localMatch(
   packs: readonly Pack[],
   mapId: string,
@@ -10,5 +15,27 @@ export function localMatch(
   automatic: boolean,
   options: Options = {},
 ) {
-  return host(packs, mapId, seed, automatic, { controllers, ...options })
+  if (options.controllers || options.file?.kind === 'replay')
+    return host(packs, mapId, seed, automatic, options)
+  const enabled = packs.map((p) => p.id)
+  // Standalone scenarios predate MOD plans and use the stock controllers.
+  if (!enabled.includes(mechanics.id)) enabled.push(...builtinPacks().map((p) => p.id))
+  const types = matchBots(
+    [...installed.values()].flatMap((pkg) => {
+      if (!pkg.bots) return []
+      try {
+        const pack =
+          manifest(pkg.dir, 'simulation') ?? manifest(pkg.dir, 'mod') ?? (pkg.mod as Pack | undefined)
+        return pack ? botTypes(pack.id, pkg.name.slice(scope.length)) : []
+      } catch {
+        // Broken optional packages must not prevent other controllers from running.
+        return []
+      }
+    }),
+    enabled,
+    options.file?.bots,
+  )
+  if (!types.length) return host(packs, mapId, seed, automatic, options)
+  const plugin = controllers(types, (folder) => load(packageFile(scope + folder + '/bots.js')!))
+  return host(packs, mapId, seed, automatic, { ...options, controllers: plugin })
 }

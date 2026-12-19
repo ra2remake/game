@@ -1,4 +1,4 @@
-import { mapPacks } from './packages.js'
+import { builtinPacks } from './packages.js'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { integer, check } from '@ra2remake/engine/packages/contracts/data.js'
@@ -10,7 +10,7 @@ const [edition = 'yr', name = edition === 'yr' ? 'bldfeud' : 'xmp08t2', n = '600
   process.argv.slice(2)
 check(edition === 'yr' || edition === 'ra2', 'UNKNOWN_EDITION')
 const count = integer(Number(n), 'ticks', 2, 10000000)
-const list = catalog(mapPacks())
+const list = catalog(builtinPacks())
 const plan = setEdition(list, defaultPlan(list), edition === 'yr')
 const entry = maps().find((m) => m.name === name || m.hash === name)
 check(entry, 'MAP_MISSING ' + name)

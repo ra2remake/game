@@ -1,5 +1,5 @@
-import { mapPacks, installed, scope, workspace } from './packages.js'
-import { sources, mapEnabled } from './apps/maps.js'
+import { builtinPacks, installed, packageFile, scope, workspace } from './packages.js'
+import { bundledMaps, sources, mapEnabled } from './apps/maps.js'
 import { catalog, defaultPlan, setEdition } from './apps/mods.js'
 import { existsSync, readFileSync, lstatSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -9,7 +9,7 @@ import type { MapEntry as Entry } from '@ra2remake/engine/apps/bridge.js'
 import type { Recipe, Selection } from '@ra2remake/mechanics/apps/rules/world.js'
 import { buildWorld } from '@ra2remake/mechanics/apps/rules/world.js'
 import type { Settings } from '@ra2remake/mechanics/apps/rules/placement.js'
-import { check, canonical, identifier } from '@ra2remake/engine/packages/contracts/data.js'
+import { check, canonical, identifier, record } from '@ra2remake/engine/packages/contracts/data.js'
 import type { Pack } from '@ra2remake/engine/packages/content/index.js'
 import { readAddons } from '@ra2remake/engine/apps/mods.js'
 import { mechanics, roster, extended, expansion } from './mods/editions.js'
@@ -29,6 +29,26 @@ export function manifest(root: string, key: string) {
   const pack = readAddons([readFileSync(path, 'utf8')])
   check(pack.length === 1, 'INVALID_MANIFEST')
   return pack[0]!
+}
+
+// Executable providers are installed packages only. Imported JSON cannot register code.
+export function botTypes(owner: string, folder: string, packages = installed) {
+  const name = scope + folder
+  const bots = packages.get(name)?.bots
+  if (!Array.isArray(bots) || !packageFile(name + '/bots.js', packages)) return []
+  return bots.flatMap((bot) => {
+    if (!record(bot) || typeof bot.label !== 'string' || !bot.label.trim()) return []
+    const id = bot.id
+    if (
+      typeof id !== 'string' ||
+      !/^[a-z][a-z0-9_.:-]{0,95}$/.test(id) ||
+      ['human', 'manual', 'bot', 'prototype'].includes(id) ||
+      Object.hasOwn(Object.prototype, id)
+    )
+      return []
+    const hint = typeof bot.hint === 'string' ? { hint: bot.hint } : {}
+    return [{ owner, folder, id, label: bot.label, preferred: bot.preferred === true, ...hint }]
+  })
 }
 
 export function plugin(expected: Pack, dir = modRoot) {
@@ -112,9 +132,8 @@ export function mapPath(dir: string, m: MapEntry, scene = false) {
     return resolve(userLibrary, scene ? 'display' : '.', 'maps', file)
   }
   check(/^ww:[a-z0-9_-]+$/.test(m.sourcePack), 'INVALID_MAP_ID')
-  if (scene && m.sourcePack === 'ww:community-maps')
-    return resolve(packageDir(modRoot, 'community-maps'), 'scenes', file)
   const id = slug(m.sourcePack)
+  if (scene && bundledMaps.includes(id)) return resolve(packageDir(modRoot, id), 'scenes', file)
   if (!scene && dir === modRoot && ['ra2', 'yr', 'official-maps'].includes(id)) {
     const stock = resolve(process.env.RTS_ASSETS ?? resolve(root, 'assets'), id, 'logic', file)
     if (existsSync(stock)) return stock
@@ -138,7 +157,7 @@ export function mapLayer(entry: Entry): Pack {
 export function world(entry: MapEntry, options: Settings = {}, selection?: Selection, dir = modRoot) {
   const yr = options.expansion !== false
   if (!selection) {
-    const list = catalog(mapPacks())
+    const list = catalog(builtinPacks())
     const plan = setEdition(list, defaultPlan(list), yr)
     if (!yr && options.expandedRules) plan.enabled.push(extended.id)
     selection = { list, plan }
