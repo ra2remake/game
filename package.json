@@ -1,0 +1,31 @@
+{
+  "name": "@ra2remake/game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./dist/*"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "simulate": "node --import ./dist/register.js dist/cli.js"
+  },
+  "dependencies": {
+    "@ra2remake/engine": "1.0.0",
+    "@ra2remake/mechanics": "1.0.0",
+    "@ra2remake/bots": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  },
+  "optionalDependencies": {
+    "@ra2remake/ra2": "1.0.0",
+    "@ra2remake/yr": "1.0.0",
+    "@ra2remake/yr-mechanics": "1.0.0"
+  }
+}
