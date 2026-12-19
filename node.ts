@@ -9,7 +9,7 @@ import type { MapEntry as Entry } from '@ra2remake/engine/apps/bridge.js'
 import type { Recipe, Selection } from '@ra2remake/mechanics/apps/rules/world.js'
 import { buildWorld } from '@ra2remake/mechanics/apps/rules/world.js'
 import type { Settings } from '@ra2remake/mechanics/apps/rules/placement.js'
-import { check, canonical } from '@ra2remake/engine/packages/contracts/data.js'
+import { check, canonical, identifier } from '@ra2remake/engine/packages/contracts/data.js'
 import type { Pack } from '@ra2remake/engine/packages/content/index.js'
 import { readAddons } from '@ra2remake/engine/apps/mods.js'
 import { mechanics, roster, extended, expansion } from './mods/editions.js'
@@ -64,6 +64,10 @@ export function plugin(expected: Pack, dir = modRoot) {
 export interface MapEntry extends Entry {
   sourcePack: string
   checksum: string
+  imported?: true
+}
+export function modMapCache(owner: string) {
+  return resolve(root, 'dist/mod-maps', 'mod-' + encodeURIComponent(identifier(owner)))
 }
 export const userLibrary = resolve(process.env.RTS_USER_DATA ?? resolve(root, '.local'), 'library')
 export function maps(
@@ -101,14 +105,21 @@ export function maps(
   return result
 }
 export function mapPath(dir: string, m: MapEntry, scene = false) {
+  check(/^[a-f0-9]{64}$/.test(m.hash), 'INVALID_MAP_ID')
+  const file = m.hash + '.json.gz'
+  if (m.imported) return resolve(modMapCache(m.sourcePack), scene ? 'scenes' : 'maps', file)
   if (m.sourcePack === 'user') {
-    check(/^[a-f0-9]{64}$/.test(m.hash), 'INVALID_MAP_ID')
-    return resolve(userLibrary, scene ? 'display' : '.', 'maps', m.hash + '.json.gz')
+    return resolve(userLibrary, scene ? 'display' : '.', 'maps', file)
   }
-  check(/^ww:[a-z0-9_-]+$/.test(m.sourcePack) && /^[a-f0-9]{64}$/.test(m.hash), 'INVALID_MAP_ID')
+  check(/^ww:[a-z0-9_-]+$/.test(m.sourcePack), 'INVALID_MAP_ID')
   if (scene && m.sourcePack === 'ww:community-maps')
-    return resolve(packageDir(modRoot, 'community-maps'), 'scenes', m.hash + '.json.gz')
-  return resolve(packageDir(dir, slug(m.sourcePack)), 'maps', m.hash + '.json.gz')
+    return resolve(packageDir(modRoot, 'community-maps'), 'scenes', file)
+  const id = slug(m.sourcePack)
+  if (!scene && dir === modRoot && ['ra2', 'yr', 'official-maps'].includes(id)) {
+    const stock = resolve(process.env.RTS_ASSETS ?? resolve(root, 'assets'), id, 'logic', file)
+    if (existsSync(stock)) return stock
+  }
+  return resolve(packageDir(dir, id), 'maps', file)
 }
 export function terrain(m: MapEntry, dir = modRoot): Recipe['field'] {
   const buffer = readFileSync(mapPath(dir, m))
