@@ -1,7 +1,7 @@
-import { builtinPacks, installed, packageFile, scope, workspace } from './packages.js'
+import { builtinPacks, installed, scope, workspace } from './packages.js'
 import { bundledMaps, sources, mapEnabled } from './apps/maps.js'
 import { catalog, defaultPlan, setEdition } from './apps/mods.js'
-import { existsSync, readFileSync, lstatSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
@@ -9,10 +9,14 @@ import type { MapEntry as Entry } from '@ra2remake/engine/apps/bridge.js'
 import type { Recipe, Selection } from '@ra2remake/mechanics/apps/rules/world.js'
 import { buildWorld } from '@ra2remake/mechanics/apps/rules/world.js'
 import type { Settings } from '@ra2remake/mechanics/apps/rules/placement.js'
-import { check, canonical, identifier, record } from '@ra2remake/engine/packages/contracts/data.js'
+import { check, canonical } from '@ra2remake/engine/packages/contracts/data.js'
 import type { Pack } from '@ra2remake/engine/packages/content/index.js'
-import { readAddons } from '@ra2remake/engine/apps/mods.js'
-import { mechanics, roster, extended, expansion } from './mods/editions.js'
+import {
+  manifest,
+  botTypes as discoverBots,
+  modMapCache as cacheRoot,
+} from '@ra2remake/engine/apps/headless/content.js'
+import { mechanics, roster, extended, expansion, mapLayer } from './mods/editions.js'
 export const root = workspace
 export const modRoot = resolve(process.env.RTS_MODS ?? resolve(root, 'mods'))
 export function packageDir(dir: string, id: string) {
@@ -21,48 +25,10 @@ export function packageDir(dir: string, id: string) {
   return installed.get(scope + id)?.dir ?? folder
 }
 export const slug = (id: string) => id.slice(3)
-export function manifest(root: string, key: string) {
-  const path = resolve(root, key + '.json')
-  if (!existsSync(path)) return
-  const stat = lstatSync(path)
-  check(stat.isFile() && stat.size < 8 * 1024 * 1024, 'INVALID_MANIFEST')
-  const pack = readAddons([readFileSync(path, 'utf8')])
-  check(pack.length === 1, 'INVALID_MANIFEST')
-  return pack[0]!
-}
-
-// Executable providers are installed packages only. Imported JSON cannot register code.
+export { manifest, mapLayer }
 export function botTypes(owner: string, folder: string, packages = installed) {
-  const name = scope + folder
-  const pkg = packages.get(name)
-  const bots = pkg?.bots
-  // A fork can reuse an installed controller provider. Never accept a file
-  // path from content or dispatch an ID the referenced package did not list.
-  const provider = typeof pkg?.botSource === 'string' ? pkg.botSource : folder
-  const source = packages.get(scope + provider)
-  if (
-    !Array.isArray(bots) ||
-    !Array.isArray(source?.bots) ||
-    !packageFile(scope + provider + '/bots.js', packages)
-  )
-    return []
-  const declared = new Set(source.bots.flatMap((b) => (record(b) ? [b.id] : [])))
-  return bots.flatMap((bot) => {
-    if (!record(bot) || typeof bot.label !== 'string' || !bot.label.trim()) return []
-    const id = bot.id
-    if (!declared.has(id)) return []
-    if (
-      typeof id !== 'string' ||
-      !/^[a-z][a-z0-9_.:-]{0,95}$/.test(id) ||
-      ['human', 'manual', 'bot', 'prototype'].includes(id) ||
-      Object.hasOwn(Object.prototype, id)
-    )
-      return []
-    const hint = typeof bot.hint === 'string' ? { hint: bot.hint } : {}
-    return [{ owner, folder: provider, id, label: bot.label, preferred: bot.preferred === true, ...hint }]
-  })
+  return discoverBots(owner, folder, packages)
 }
-
 export function plugin(expected: Pack, dir = modRoot) {
   const layer = manifest(packageDir(dir, slug(expected.id)), 'simulation')
   check(
@@ -119,7 +85,7 @@ export interface MapEntry extends Entry {
   providerFolder?: string
 }
 export function modMapCache(owner: string) {
-  return resolve(root, 'dist/mod-maps', 'mod-' + encodeURIComponent(identifier(owner)))
+  return cacheRoot(root, owner)
 }
 export const userLibrary = resolve(process.env.RTS_USER_DATA ?? resolve(root, '.local'), 'library')
 export function maps(
@@ -199,15 +165,6 @@ export function terrain(m: MapEntry, dir = modRoot): Recipe['field'] {
   const buffer = readFileSync(mapPath(dir, m))
   check(createHash('sha256').update(buffer).digest('hex') === m.checksum, 'MAP_DIGEST_MISMATCH ' + m.name)
   return JSON.parse(gunzipSync(buffer, { maxOutputLength: 64 * 1024 * 1024 }).toString())
-}
-export function mapLayer(entry: Entry): Pack {
-  return {
-    id: 'ww:map',
-    version: '1.0.0',
-    sourceDigest: entry.hash,
-    loadAfter: [extended.id, expansion.id],
-    requires: { [roster.id]: roster.version },
-  }
 }
 export function world(entry: MapEntry, options: Settings = {}, selection?: Selection, dir = modRoot) {
   const yr = options.expansion !== false

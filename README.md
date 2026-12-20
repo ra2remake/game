@@ -3,8 +3,8 @@
 把版本、规则、地图和可选输入控制器组合为可运行的对局。框架可独立于本库复用。
 
 - `mods/editions.ts` 汇总四个版本描述符。`apps/mods.ts` 将版本顺序、保留层和默认开关传入核心的管理器。`apps/maps.ts` 注册地图来源。
-- `node.ts` 仅在 Node 侧读取规范化规则和地图，验证规则分层、地图摘要。`RTS_MODS` 可指向另一个包含各插件子目录的路径。此入口不读取 `assets`。
-- `apps/local-match.ts` 按已加载的 MOD 解析 Node 控制器。`apps/controllers.ts` 与网页共享策略筛选和分派。`cli.ts` 比较连续推进、存档恢复和按输入回放的最终哈希。
+- `node.ts` 仅在 Node 侧读取规范化规则和地图，验证规则分层、地图摘要。`RTS_MODS` 可指向另一个包含各插件子目录的路径。官方地图逻辑也可来自 `assets/<包名后缀>/logic/`。
+- `apps/local-match.ts` 按已加载的 MOD 解析 Node 控制器。`apps/controllers.ts`、`apps/programs.ts`、`apps/maps.ts`、`apps/mods.ts` 和 `mods/editions.ts` 转发基础玩法包的共享组合逻辑，网页和独立对局服务器均可使用。`cli.ts` 比较连续推进、存档恢复和按输入回放的最终哈希。
 
 从工作区根运行 `npm run simulate -- yr bldfeud 1200 --write` 或 `npm run simulate -- ra2 xmp08t2 1200`。可选的第四个参数指定一个输出目录，`--write` 使用工作区 `.local`。每次新建独立对局子目录。
 
