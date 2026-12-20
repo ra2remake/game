@@ -11,6 +11,8 @@ export type Candidate = {
   name: string
   mod?: unknown
   bots?: unknown
+  botSource?: unknown
+  bundled?: boolean
   main?: string
   exports?: Record<string, string> | string
   dependencies: string[]
@@ -44,6 +46,8 @@ export function scanPackages(root: string) {
         local,
         mod: pkg.ra2remake?.mod,
         bots: pkg.ra2remake?.bots,
+        botSource: pkg.ra2remake?.botSource,
+        bundled: pkg.ra2remake?.maps === true,
         main: pkg.main,
         exports: pkg.exports,
         dependencies: [

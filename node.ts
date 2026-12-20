@@ -34,11 +34,23 @@ export function manifest(root: string, key: string) {
 // Executable providers are installed packages only. Imported JSON cannot register code.
 export function botTypes(owner: string, folder: string, packages = installed) {
   const name = scope + folder
-  const bots = packages.get(name)?.bots
-  if (!Array.isArray(bots) || !packageFile(name + '/bots.js', packages)) return []
+  const pkg = packages.get(name)
+  const bots = pkg?.bots
+  // A fork can reuse an installed controller provider. Never accept a file
+  // path from content or dispatch an ID the referenced package did not list.
+  const provider = typeof pkg?.botSource === 'string' ? pkg.botSource : folder
+  const source = packages.get(scope + provider)
+  if (
+    !Array.isArray(bots) ||
+    !Array.isArray(source?.bots) ||
+    !packageFile(scope + provider + '/bots.js', packages)
+  )
+    return []
+  const declared = new Set(source.bots.flatMap((b) => (record(b) ? [b.id] : [])))
   return bots.flatMap((bot) => {
     if (!record(bot) || typeof bot.label !== 'string' || !bot.label.trim()) return []
     const id = bot.id
+    if (!declared.has(id)) return []
     if (
       typeof id !== 'string' ||
       !/^[a-z][a-z0-9_.:-]{0,95}$/.test(id) ||
@@ -47,7 +59,7 @@ export function botTypes(owner: string, folder: string, packages = installed) {
     )
       return []
     const hint = typeof bot.hint === 'string' ? { hint: bot.hint } : {}
-    return [{ owner, folder, id, label: bot.label, preferred: bot.preferred === true, ...hint }]
+    return [{ owner, folder: provider, id, label: bot.label, preferred: bot.preferred === true, ...hint }]
   })
 }
 
@@ -73,8 +85,27 @@ export function plugin(expected: Pack, dir = modRoot) {
   check(
     tables.every((table) =>
       shared
-        ? ['settings', 'terrain'].includes(table)
-        : ['units', 'products', 'sides', 'weapons', 'modes'].includes(table),
+        ? [
+            'settings',
+            'terrain',
+            'attributes',
+            'controllers',
+            'behaviors',
+            'eventtypes',
+            'events',
+          ].includes(table)
+        : [
+            'units',
+            'attributes',
+            'products',
+            'sides',
+            'weapons',
+            'modes',
+            'controllers',
+            'behaviors',
+            'eventtypes',
+            'events',
+          ].includes(table),
     ),
     'WRONG_EDITION_LAYER ' + layer.id,
   )
@@ -85,6 +116,7 @@ export interface MapEntry extends Entry {
   sourcePack: string
   checksum: string
   imported?: true
+  providerFolder?: string
 }
 export function modMapCache(owner: string) {
   return resolve(root, 'dist/mod-maps', 'mod-' + encodeURIComponent(identifier(owner)))
@@ -92,23 +124,38 @@ export function modMapCache(owner: string) {
 export const userLibrary = resolve(process.env.RTS_USER_DATA ?? resolve(root, '.local'), 'library')
 export function maps(
   dir = modRoot,
-  groups: readonly string[] = sources.map((s) => s.folder),
+  groups: readonly string[] = [
+    ...new Set([
+      ...sources.map((s) => s.folder),
+      ...(dir === modRoot
+        ? [...installed.values()].filter((pkg) => pkg.bundled).map((pkg) => pkg.name.slice(scope.length))
+        : []),
+    ]),
+  ],
   includeUser = true,
 ): MapEntry[] {
-  const seen = new Set<string>()
+  const seen = new Map<string, MapEntry>()
   const result = groups.flatMap((id) => {
     check(/^[a-z0-9_-]+$/.test(id), 'INVALID_FOLDER')
-    const index = resolve(packageDir(dir, id), 'maps/index.json')
+    const pkg = installed.get(scope + id)
+    const bundled = dir === modRoot && pkg?.bundled && !sources.some((s) => s.folder === id)
+    const index = resolve(bundled ? pkg.dir : packageDir(dir, id), 'maps/index.json')
     if (!existsSync(index)) return []
     const rows: MapEntry[] = JSON.parse(readFileSync(index, 'utf8'))
-    for (const m of rows) {
-      check(
-        /^[a-f0-9]{64}$/.test(m.hash) && m.sourcePack === 'ww:' + id && !seen.has(m.hash),
-        'INVALID_MAP_INDEX ' + id,
-      )
-      seen.add(m.hash)
-    }
-    return rows
+    const owner = bundled ? (pkg.mod as Pack)?.id : 'ww:' + id
+    return rows.filter((m) => {
+      check(/^[a-f0-9]{64}$/.test(m.hash) && !!owner && m.sourcePack === owner, 'INVALID_MAP_INDEX ' + id)
+      delete m.providerFolder
+      if (bundled) m.providerFolder = id
+      const prior = seen.get(m.hash)
+      if (prior) {
+        check(prior.sourcePack !== owner, 'DUPLICATE_MAP ' + id)
+        ;(prior.additionalProviders ??= []).push(owner)
+        return false
+      }
+      seen.set(m.hash, m)
+      return true
+    })
   })
   const index = resolve(userLibrary, 'maps/index.json')
   if (includeUser && existsSync(index)) {
@@ -131,9 +178,17 @@ export function mapPath(dir: string, m: MapEntry, scene = false) {
   if (m.sourcePack === 'user') {
     return resolve(userLibrary, scene ? 'display' : '.', 'maps', file)
   }
+  if (m.providerFolder) {
+    const pkg = installed.get(scope + m.providerFolder)
+    check(pkg?.bundled && (pkg.mod as Pack)?.id === m.sourcePack, 'UNKNOWN_MAP_PROVIDER')
+    return resolve(pkg.dir, scene ? 'scenes' : 'maps', file)
+  }
   check(/^ww:[a-z0-9_-]+$/.test(m.sourcePack), 'INVALID_MAP_ID')
   const id = slug(m.sourcePack)
-  if (scene && bundledMaps.includes(id)) return resolve(packageDir(modRoot, id), 'scenes', file)
+  if (scene) {
+    const bundled = resolve(packageDir(modRoot, id), 'scenes', file)
+    if (bundledMaps.includes(id) || existsSync(bundled)) return bundled
+  }
   if (!scene && dir === modRoot && ['ra2', 'yr', 'official-maps'].includes(id)) {
     const stock = resolve(process.env.RTS_ASSETS ?? resolve(root, 'assets'), id, 'logic', file)
     if (existsSync(stock)) return stock
