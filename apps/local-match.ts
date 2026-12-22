@@ -21,6 +21,9 @@ export function localMatch(
   const enabled = packs.map((p) => p.id)
   // Standalone scenarios predate MOD plans and use the stock controllers.
   if (!enabled.includes(mechanics.id)) enabled.push(...builtinPacks().map((p) => p.id))
+  const scenario = packs.find((p) => p.definitions?.maps?.[mapId])?.definitions?.maps?.[mapId] as
+    | { match?: { disableBots?: boolean } }
+    | undefined
   const types = matchBots(
     [
       ...[...installed.values()].flatMap((pkg) => {
@@ -38,6 +41,8 @@ export function localMatch(
     ],
     enabled,
     options.file?.bots,
+    packs.find((p) => p.id === 'editor:map')?.definitions?.controllers,
+    scenario?.match?.disableBots,
   )
   if (!types.length) return host(packs, mapId, seed, automatic, options)
   const plugin = controllers(types, (folder) => load(packageFile(scope + folder + '/bots.js')!))
